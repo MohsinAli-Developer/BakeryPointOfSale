@@ -359,268 +359,49 @@ namespace Application.Controllers
             var today = DateTime.Now.ToString("yyyyMMdd");
             var prefix = $"INV-{today}-";
 
-            await using var conn = tx != null
-                ? tx.Connection!
-                : new SqlConnection(_connStr);
+            SqlConnection? ownConn = null;
+            SqlConnection conn;
 
-            if (tx == null) await conn.OpenAsync();
-
-            const string sql = @"
-            SELECT TOP 1 InvoiceNo
-            FROM Sales
-            WHERE InvoiceNo LIKE @prefix + '%'
-            ORDER BY SaleId DESC;";
-
-            await using var cmd = new SqlCommand(sql, conn, tx);
-            cmd.Parameters.Add("@prefix", SqlDbType.VarChar, 30).Value = prefix;
-
-            var last = await cmd.ExecuteScalarAsync() as string;
-
-            int next = 1;
-            if (!string.IsNullOrEmpty(last))
+            if (tx != null)
             {
-                var tail = last.Substring(prefix.Length);
-                if (int.TryParse(tail, out var n)) next = n + 1;
+                conn = tx.Connection!;              // borrowed — don't dispose
+            }
+            else
+            {
+                ownConn = new SqlConnection(_connStr);
+                conn = ownConn;
+                await conn.OpenAsync();
             }
 
-            return prefix + next.ToString("D4");
+            try
+            {
+                const string sql = @"
+        SELECT TOP 1 InvoiceNo
+        FROM Sales
+        WHERE InvoiceNo LIKE @prefix + '%'
+        ORDER BY SaleId DESC;";
+
+                await using var cmd = new SqlCommand(sql, conn, tx);
+                cmd.Parameters.Add("@prefix", SqlDbType.VarChar, 30).Value = prefix;
+
+                var last = await cmd.ExecuteScalarAsync() as string;
+
+                int next = 1;
+                if (!string.IsNullOrEmpty(last))
+                {
+                    var tail = last.Substring(prefix.Length);
+                    if (int.TryParse(tail, out var n)) next = n + 1;
+                }
+
+                return prefix + next.ToString("D4");
+            }
+            finally
+            {
+                if (ownConn != null) await ownConn.DisposeAsync();   // only close what we opened
+            }
         }
     }
 
-    //[Authorize]
-    //public class PosController : Controller
-    //{
-    //    private readonly AppDbContext _db;
-
-    //    public PosController(AppDbContext db) => _db = db;
-
-    //    // GET: /Pos  → loads all active products + next invoice no
-    //    public async Task<IActionResult> Index()
-    //    {
-    //        var products = await _db.Products
-    //            .Where(p => p.IsActive)
-    //            .Join(_db.Categories,
-    //                  p => p.CategoryId, c => c.CategoryId,
-    //                  (p, c) => new PosProductDto
-    //                  {
-    //                      ProductId = p.ProductId,
-    //                      ProductName = p.ProductName,
-    //                      Barcode = p.Barcode,
-    //                      SalePrice = p.SalePrice,
-    //                      Unit = p.Unit,
-    //                      CategoryName = c.CategoryName
-    //                  })
-    //            .OrderBy(p => p.ProductName)
-    //            .ToListAsync();
-
-    //        var vm = new PosViewModel
-    //        {
-    //            InvoiceNo = await GenerateInvoiceNoAsync(),
-    //            Products = products
-    //        };
-    //        return View(vm);
-    //    }
-
-    //    // POST: /Pos/Checkout
-    //    [HttpPost]
-    //    [ValidateAntiForgeryToken]
-    //    public async Task<IActionResult> Checkout([FromBody] CheckoutRequest req)
-    //    {
-    //        if (req == null || req.Items == null || req.Items.Count == 0)
-    //            return BadRequest(new { message = "Cart is empty." });
-
-    //        if (req.PaidAmount < 0 || req.Discount < 0)
-    //            return BadRequest(new { message = "Invalid amounts." });
-
-    //        var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-    //        if (string.IsNullOrEmpty(userIdClaim))
-    //            return Unauthorized(new { message = "User not authenticated." });
-
-    //        var userId = int.Parse(userIdClaim);
-
-    //        var userExists = await _db.Users.AnyAsync(u => u.UserId == userId && u.IsActive);
-    //        if (!userExists)
-    //            return Unauthorized(new { message = "Your session is no longer valid. Please log in again." });
-
-    //        // ── Product fetch ────────────────────────────────────────
-    //        var productIds = req.Items.Select(i => i.ProductId).Distinct().ToList();
-
-    //        // ✅ FIX: fetch to list first, then build dictionary in memory
-    //        var dbProductsList = await _db.Products
-    //            .Where(p => productIds.Contains(p.ProductId) && p.IsActive)
-    //            .ToListAsync();
-
-    //        var dbProducts = dbProductsList.ToDictionary(p => p.ProductId);
-
-    //        if (dbProducts.Count != productIds.Count)
-    //            return BadRequest(new { message = "One or more products are no longer available." });
-
-    //        // ── Totals ───────────────────────────────────────────────
-    //        decimal subTotal = 0;
-    //        var details = new List<SaleDetail>();
-
-    //        foreach (var item in req.Items)
-    //        {
-    //            if (item.Quantity <= 0)
-    //                return BadRequest(new { message = "Quantity must be greater than zero." });
-
-    //            if (!dbProducts.TryGetValue(item.ProductId, out var p))
-    //                return BadRequest(new { message = $"Product {item.ProductId} not found." });
-
-    //            var lineGross = item.Quantity * p.SalePrice;
-    //            var lineDisc = item.Discount < 0 ? 0 : Math.Min(item.Discount, lineGross);
-    //            var lineTotal = Math.Max(0, lineGross - lineDisc);
-
-    //            subTotal += lineGross;
-
-    //            details.Add(new SaleDetail
-    //            {
-    //                ProductId = p.ProductId,
-    //                Quantity = item.Quantity,
-    //                UnitPrice = p.SalePrice,
-    //                Discount = lineDisc,
-    //                TotalAmount = lineTotal
-    //            });
-    //        }
-
-    //        var grandDiscount = Math.Max(0, Math.Min(req.Discount, subTotal));
-    //        var grandTotal = subTotal - grandDiscount;
-
-    //        var allowedMethods = new[] { "Cash", "Card", "EasyPaisa", "JazzCash", "Bank", "Other" };
-    //        var paymentMethod = string.IsNullOrWhiteSpace(req.PaymentMethod) ? "Cash" : req.PaymentMethod.Trim();
-    //        if (!allowedMethods.Contains(paymentMethod)) paymentMethod = "Cash";
-
-    //        var paidAmount = Math.Max(0, req.PaidAmount);
-    //        var remaining = Math.Max(0, grandTotal - paidAmount);
-
-    //        // ── Save ─────────────────────────────────────────────────
-    //        await using var tx = await _db.Database.BeginTransactionAsync();
-
-    //        try
-    //        {
-    //            var sale = new Sale
-    //            {
-    //                InvoiceNo = await GenerateInvoiceNoAsync(),
-    //                SaleDate = DateTime.Now,
-    //                SubTotal = subTotal,
-    //                Discount = grandDiscount,
-    //                GrandTotal = grandTotal,
-    //                PaidAmount = paidAmount,
-    //                RemainingAmount = remaining,
-    //                PaymentMethod = paymentMethod,
-    //                UserId = userId,
-    //                CreatedDate = DateTime.Now
-    //            };
-
-    //            _db.Sales.Add(sale);
-    //            await _db.SaveChangesAsync();
-
-    //            foreach (var d in details)
-    //            {
-    //                d.SaleId = sale.SaleId;
-    //                _db.SaleDetails.Add(d);
-
-    //                var remarks = "Sold via invoice " + sale.InvoiceNo;
-    //                if (remarks.Length > 200) remarks = remarks.Substring(0, 200);
-
-    //                _db.InventoryTransactions.Add(new InventoryTransaction
-    //                {
-    //                    ProductId = d.ProductId,
-    //                    TransactionType = "Sale",
-    //                    SaleId = sale.SaleId,
-    //                    QuantityIn = 0,
-    //                    QuantityOut = d.Quantity,
-    //                    TransactionDate = DateTime.Now,
-    //                    Remarks = remarks,
-    //                    UserId = userId,
-    //                    CreatedDate = DateTime.Now
-    //                });
-    //            }
-
-    //            await _db.SaveChangesAsync();
-    //            await tx.CommitAsync();
-
-    //            return Ok(new
-    //            {
-    //                saleId = sale.SaleId,
-    //                invoiceNo = sale.InvoiceNo,
-    //                grandTotal,
-    //                paid = paidAmount,
-    //                remaining
-    //            });
-    //        }
-    //        catch (Exception ex)
-    //        {
-    //            try { await tx.RollbackAsync(); } catch { }
-
-    //            var inner = ex.InnerException?.Message ?? "";
-
-    //            var stage = "unknown";
-    //            if (inner.Contains("CK_Sales_Amounts", StringComparison.OrdinalIgnoreCase)) stage = "Sales CHECK: amounts";
-    //            else if (inner.Contains("CK_Sales_Discount", StringComparison.OrdinalIgnoreCase)) stage = "Sales CHECK: discount";
-    //            else if (inner.Contains("CK_Sales_PaymentMethod", StringComparison.OrdinalIgnoreCase)) stage = "Sales CHECK: payment method";
-    //            else if (inner.Contains("CK_SaleDetails", StringComparison.OrdinalIgnoreCase)) stage = "SaleDetails CHECK";
-    //            else if (inner.Contains("CK_InventoryTransactions", StringComparison.OrdinalIgnoreCase)) stage = "InventoryTransactions CHECK";
-    //            else if (inner.Contains("FK_Sales_Users", StringComparison.OrdinalIgnoreCase)) stage = "FK: Sales → Users";
-    //            else if (inner.Contains("FK_SaleDetails_Sales", StringComparison.OrdinalIgnoreCase)) stage = "FK: SaleDetails → Sales";
-    //            else if (inner.Contains("FK_SaleDetails_Products", StringComparison.OrdinalIgnoreCase)) stage = "FK: SaleDetails → Products";
-    //            else if (inner.Contains("FK_InventoryTransactions", StringComparison.OrdinalIgnoreCase)) stage = "FK: InventoryTransactions";
-    //            else if (inner.Contains("duplicate key", StringComparison.OrdinalIgnoreCase)) stage = "UNIQUE constraint";
-    //            else if (inner.Contains("String or binary data would be truncated", StringComparison.OrdinalIgnoreCase)) stage = "COLUMN too small";
-    //            else if (inner.Contains("Cannot insert the value NULL", StringComparison.OrdinalIgnoreCase)) stage = "NULL not allowed";
-    //            else if (inner.Contains("Incorrect syntax near the keyword 'WITH'", StringComparison.OrdinalIgnoreCase)) stage = "EF SQL generation (Contains/ToDictionary)";
-
-    //            return StatusCode(500, new
-    //            {
-    //                message = "Checkout failed.",
-    //                stage,
-    //                inner,
-    //                payload = new { userId, paymentMethod, subTotal, grandDiscount, grandTotal, paidAmount, remaining }
-    //            });
-    //        }
-    //    }
-
-    //    // GET: /Pos/Receipt/5  → printable receipt view (thermal-friendly)
-    //    public async Task<IActionResult> Receipt(int id)
-    //    {
-    //        var sale = await _db.Sales
-    //            .Include(s => s.Details)
-    //            .FirstOrDefaultAsync(s => s.SaleId == id);
-
-    //        if (sale == null) return NotFound();
-
-    //        var userId = sale.UserId;
-    //        var cashier = await _db.Users.FindAsync(userId);
-
-    //        var productNames = await _db.Products
-    //            .Where(p => sale.Details.Select(d => d.ProductId).Contains(p.ProductId))
-    //            .ToDictionaryAsync(p => p.ProductId, p => p.ProductName);
-
-    //        ViewBag.Cashier = cashier?.FullName ?? "—";
-    //        ViewBag.ProductNames = productNames;
-
-    //        return View(sale);
-    //    }
-
-    //    private async Task<string> GenerateInvoiceNoAsync()
-    //    {
-    //        var today = DateTime.Now.ToString("yyyyMMdd");
-    //        var prefix = $"INV-{today}-";
-    //        var lastNo = await _db.Sales
-    //            .Where(s => s.InvoiceNo.StartsWith(prefix))
-    //            .OrderByDescending(s => s.SaleId)
-    //            .Select(s => s.InvoiceNo)
-    //            .FirstOrDefaultAsync();
-
-    //        int next = 1;
-    //        if (lastNo != null)
-    //        {
-    //            var tail = lastNo.Substring(prefix.Length);
-    //            if (int.TryParse(tail, out var n)) next = n + 1;
-    //        }
-    //        return prefix + next.ToString("D4");
-    //    }
-    //}
 
 
 

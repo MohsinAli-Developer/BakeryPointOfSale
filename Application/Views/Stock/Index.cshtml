@@ -1,0 +1,188 @@
+﻿@model Application.Models.StockIndexViewModel
+@{
+    ViewData["Title"] = "Stock Management";
+    ViewData["Active"] = "Stock";
+    Layout = "_Layout";
+}
+
+<style>
+    .stock-toolbar {
+        display: flex;
+        gap: .5rem;
+        flex-wrap: wrap;
+        margin-bottom: 1rem;
+        padding: .85rem 1rem;
+        background: #fffdf8;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(90,55,20,.06);
+    }
+
+        .stock-toolbar .form-control, .stock-toolbar .form-select {
+            min-width: 140px;
+        }
+
+    .stock-value {
+        font-weight: 700;
+        color: #a86f38;
+    }
+
+    .balance-low {
+        color: #c0392b;
+        font-weight: 700;
+    }
+
+    .balance-ok {
+        color: #2e9e5b;
+        font-weight: 600;
+    }
+
+    .balance-zero {
+        color: #888;
+        font-weight: 600;
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">📦 Stock Management</h3>
+    <div class="text-end">
+        <div class="small text-muted">Total Stock Value</div>
+        <div class="fs-4 stock-value">₨ @Model.TotalStockValue.ToString("N2")</div>
+    </div>
+</div>
+
+<!-- ── Add Stock form ───────────────────────────────── -->
+<div class="card mb-4">
+    <div class="card-body">
+        <h5 class="mb-3">➕ Add Stock</h5>
+        <form asp-action="Add" method="post" class="row g-3 align-items-end">
+            @Html.AntiForgeryToken()
+
+            <div class="col-md-4">
+                <label class="form-label">Product</label>
+                <select name="ProductId" class="form-select" required>
+                    <option value="">-- select product --</option>
+                    @foreach (var p in Model.Products)
+                    {
+                        <option value="@p.ProductId">
+                            @p.ProductName (@p.Unit)
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label">Quantity</label>
+                <input name="Quantity" type="number" step="0.001" min="0.001"
+                       class="form-control" placeholder="0.000" required />
+            </div>
+
+            <div class="col-md-2">
+                <label class="form-label">Type</label>
+                <select name="TransactionType" class="form-select" required>
+                    <option value="Purchase" selected>Purchase</option>
+                    <option value="Opening">Opening</option>
+                    <option value="Adjustment">Adjustment</option>
+                </select>
+            </div>
+
+            <div class="col-md-3">
+                <label class="form-label">Remarks <span class="text-muted small">(optional)</span></label>
+                <input name="Remarks" class="form-control" maxlength="200"
+                       placeholder="e.g. Supplier ABC, invoice 123" />
+            </div>
+
+            <div class="col-md-1">
+                <button class="btn btn-primary w-100" type="submit">Add</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- ── Current stock grid ───────────────────────────── -->
+<div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span class="fw-semibold">📋 Current Stock</span>
+        <a asp-action="History" class="btn btn-sm btn-outline-primary">View Full History</a>
+    </div>
+    <div class="card-body p-0 table-responsive">
+        <table class="table table-hover mb-0 align-middle" id="stockTable">
+            <thead>
+                <tr>
+                    <th style="width:60px;">#</th>
+                    <th>Product</th>
+                    <th>Category</th>
+                    <th class="text-end">Stock In</th>
+                    <th class="text-end">Stock Out</th>
+                    <th class="text-end">Balance</th>
+                    <th class="text-end">Purchase Price</th>
+                    <th class="text-end">Stock Value</th>
+                    <th class="text-end"></th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.Rows.Any())
+                {
+                    <tr>
+                        <td colspan="9" class="text-center text-muted py-4">
+                            No products yet.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var r in Model.Rows)
+                    {
+                        var balanceClass =
+                        r.Balance <= 0 ? "balance-zero" :
+                        r.Balance < 10 ? "balance-low" : "balance-ok";
+
+                        <tr data-name="@r.ProductName.ToLower()" data-cat="@r.CategoryName.ToLower()">
+                            <td>@r.ProductId</td>
+                            <td class="fw-semibold">@r.ProductName</td>
+                            <td>@r.CategoryName</td>
+                            <td class="text-end">@r.TotalIn.ToString("N3")</td>
+                            <td class="text-end">@r.TotalOut.ToString("N3")</td>
+                            <td class="text-end @balanceClass">
+                                @r.Balance.ToString("N3") <span class="small">@r.Unit</span>
+                            </td>
+                            <td class="text-end">₨ @r.PurchasePrice.ToString("N2")</td>
+                            <td class="text-end">₨ @r.StockValue.ToString("N2")</td>
+                            <td class="text-end">
+                                <a asp-action="History" asp-route-productId="@r.ProductId"
+                                   class="btn btn-sm btn-outline-secondary">History</a>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        // Optional: live filter as you type
+        (function () {
+            const table = document.getElementById('stockTable');
+            if (!table) return;
+
+            // Add a filter input right above the table
+            const wrap = document.createElement('div');
+            wrap.className = 'p-2 border-bottom';
+            wrap.innerHTML = '<input id="stockFilter" class="form-control form-control-sm" ' +
+                             'placeholder="Filter by product or category…" style="max-width:320px;" />';
+            table.parentElement.parentElement.insertBefore(wrap, table.parentElement);
+
+            const input = document.getElementById('stockFilter');
+            const rows  = Array.from(table.querySelectorAll('tbody tr'));
+
+            input.addEventListener('input', function () {
+                const q = this.value.trim().toLowerCase();
+                rows.forEach(function (tr) {
+                    const hay = (tr.dataset.name || '') + ' ' + (tr.dataset.cat || '');
+                    tr.style.display = !q || hay.includes(q) ? '' : 'none';
+                });
+            });
+        })();
+    </script>
+}

@@ -1,0 +1,160 @@
+﻿@model List<Application.Models.StockHistoryDto>
+@{
+    ViewData["Title"] = "Stock History";
+    ViewData["Active"] = "Stock";
+    Layout = "_Layout";
+
+    var productId = (int?)ViewBag.ProductId;
+    var currentPage = (int)ViewBag.Page;
+    var totalPages = (int)ViewBag.TotalPages;
+    var totalCount = (int)ViewBag.TotalCount;
+    var pageSize = (int)ViewBag.PageSize;
+}
+
+<style>
+    .type-badge {
+        font-size: .75rem;
+        padding: .25rem .5rem;
+        border-radius: 6px;
+    }
+
+    .type-Sale {
+        background: #f8d7da;
+        color: #842029;
+    }
+
+    .type-Purchase {
+        background: #d1e7dd;
+        color: #0f5132;
+    }
+
+    .type-Opening {
+        background: #cfe2ff;
+        color: #084298;
+    }
+
+    .type-Adjustment {
+        background: #fff3cd;
+        color: #664d03;
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="mb-0">📊 Stock History</h3>
+    <a asp-action="Index" class="btn btn-outline-secondary btn-sm">← Back to Stock</a>
+</div>
+
+<div class="card">
+    <div class="card-header">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span>
+                Showing @Model.Count of @totalCount transaction(s)
+                @if (productId.HasValue)
+                {
+                    <span class="badge bg-info">Filtered by product</span>
+                }
+            </span>
+            <span class="small text-muted">
+                Page @currentPage of @(totalPages == 0 ? 1 : totalPages)
+            </span>
+        </div>
+    </div>
+    <div class="card-body p-0 table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th style="width:60px;">#</th>
+                    <th>Product</th>
+                    <th>Type</th>
+                    <th class="text-end">In</th>
+                    <th class="text-end">Out</th>
+                    <th>Date</th>
+                    <th>Remarks</th>
+                    <th>User</th>
+                    <th>Ref</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.Any())
+                {
+                    <tr>
+                        <td colspan="9" class="text-center text-muted py-4">
+                            No transactions found.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var t in Model)
+                    {
+                        <tr>
+                            <td>@t.TransactionId</td>
+                            <td class="fw-semibold">@t.ProductName</td>
+                            <td>
+                                <span class="type-badge type-@t.TransactionType">@t.TransactionType</span>
+                            </td>
+                            <td class="text-end">
+                                @if (t.QuantityIn > 0)
+                                {
+                                    <span class="text-success">+@t.QuantityIn.ToString("N3")</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                @if (t.QuantityOut > 0)
+                                {
+                                    <span class="text-danger">-@t.QuantityOut.ToString("N3")</span>
+                                }
+                            </td>
+                            <td>@t.TransactionDate.ToString("dd MMM yyyy HH:mm")</td>
+                            <td class="small text-muted">@(t.Remarks ?? "—")</td>
+                            <td>@t.UserName</td>
+                            <td>
+                                @if (t.SaleId.HasValue)
+                                {
+                                    <a asp-controller="Pos" asp-action="Receipt"
+                                       asp-route-id="@t.SaleId"
+                                       target="_blank"
+                                       class="small">@t.InvoiceNo</a>
+                                }
+                                else
+                                {
+                                    <span class="text-muted small">—</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+    @if (totalPages > 1)
+    {
+        <div class="card-footer d-flex justify-content-between">
+            @if (currentPage > 1)
+            {
+                <a asp-action="History"
+                   asp-route-productId="@productId"
+                   asp-route-page="@(currentPage - 1)"
+                   asp-route-pageSize="@pageSize"
+                   class="btn btn-sm btn-outline-secondary">← Previous</a>
+            }
+            else
+            {
+                <span></span>
+            }
+
+            @if (currentPage < totalPages)
+            {
+                <a asp-action="History"
+                   asp-route-productId="@productId"
+                   asp-route-page="@(currentPage + 1)"
+                   asp-route-pageSize="@pageSize"
+                   class="btn btn-sm btn-outline-secondary">Next →</a>
+            }
+            else
+            {
+                <span></span>
+            }
+        </div>
+    }
+</div>
