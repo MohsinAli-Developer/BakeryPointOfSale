@@ -1,0 +1,257 @@
+﻿@model Application.Models.StockReportViewModel
+@{
+    ViewData["Title"] = "Stock Report";
+    ViewData["Active"] = "Reports";
+    Layout = "_Layout";
+    var f = Model.Filter;
+}
+
+<style>
+    .filter-bar {
+        background: #fffdf8;
+        padding: .85rem 1rem;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(90,55,20,.06);
+        margin-bottom: 1rem;
+    }
+
+    .type-badge {
+        font-size: .72rem;
+        padding: .18rem .5rem;
+        border-radius: 6px;
+    }
+
+    .type-Sale {
+        background: #f8d7da;
+        color: #842029;
+    }
+
+    .type-Purchase {
+        background: #d1e7dd;
+        color: #0f5132;
+    }
+
+    .type-Opening {
+        background: #cfe2ff;
+        color: #084298;
+    }
+
+    .type-Adjustment {
+        background: #fff3cd;
+        color: #664d03;
+    }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <h3 class="mb-0">📈 Stock Report</h3>
+    <div class="d-flex gap-2">
+        <a class="btn btn-outline-secondary"
+           asp-action="Index">Reset</a>
+        <a class="btn btn-danger"
+           asp-action="Pdf"
+           asp-route-type="@f.Type"
+           asp-route-from="@(f.FromDate?.ToString("yyyy-MM-dd"))"
+           asp-route-to="@(f.ToDate?.ToString("yyyy-MM-dd"))"
+           asp-route-productId="@f.ProductId">
+            📄 Export PDF
+        </a>
+    </div>
+</div>
+
+<!-- ── Filter form ────────────────────────────────────── -->
+<form method="get" asp-action="Index" class="filter-bar">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-2">
+            <label class="form-label small mb-1">Type</label>
+            <select name="type" class="form-select form-select-sm">
+                <option value="All" selected="@(f.Type == "All")">All</option>
+                <option value="Purchase" selected="@(f.Type == "Purchase")">Purchase</option>
+                <option value="Opening" selected="@(f.Type == "Opening")">Opening</option>
+                <option value="Adjustment" selected="@(f.Type == "Adjustment")">Adjustment</option>
+                <option value="Sale" selected="@(f.Type == "Sale")">Sale</option>
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label small mb-1">From</label>
+            <input type="date" name="from" class="form-control form-control-sm"
+                   value="@(f.FromDate?.ToString("yyyy-MM-dd"))" />
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label small mb-1">To</label>
+            <input type="date" name="to" class="form-control form-control-sm"
+                   value="@(f.ToDate?.ToString("yyyy-MM-dd"))" />
+        </div>
+
+        <div class="col-md-3">
+            <label class="form-label small mb-1">Product</label>
+            <select name="productId" class="form-select form-select-sm">
+                <option value="">-- all products --</option>
+                @foreach (var p in Model.Products)
+                {
+                    <option value="@p.ProductId" selected="@(f.ProductId == p.ProductId)">
+                        @p.ProductName
+                    </option>
+                }
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <label class="form-label small mb-1">Page size</label>
+            <select name="pageSize" class="form-select form-select-sm">
+                <option value="25" selected="@(f.PageSize == 25)">25</option>
+                <option value="50" selected="@(f.PageSize == 50)">50</option>
+                <option value="100" selected="@(f.PageSize == 100)">100</option>
+                <option value="250" selected="@(f.PageSize == 250)">250</option>
+            </select>
+        </div>
+
+        <div class="col-md-1">
+            <button type="submit" class="btn btn-primary btn-sm w-100">Filter</button>
+        </div>
+    </div>
+</form>
+
+<!-- ── Summary cards ──────────────────────────────────── -->
+<div class="row g-2 mb-3">
+    <div class="col-md-3">
+        <div class="card p-2">
+            <div class="small text-muted">Total Transactions</div>
+            <div class="fs-5 fw-bold">@Model.TotalCount</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card p-2">
+            <div class="small text-muted">Total In</div>
+            <div class="fs-5 fw-bold text-success">+@Model.TotalIn.ToString("N3")</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card p-2">
+            <div class="small text-muted">Total Out</div>
+            <div class="fs-5 fw-bold text-danger">-@Model.TotalOut.ToString("N3")</div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card p-2">
+            <div class="small text-muted">Net Balance</div>
+            <div class="fs-5 fw-bold">@Model.Balance.ToString("N3")</div>
+        </div>
+    </div>
+</div>
+
+<!-- ── Table ──────────────────────────────────────────── -->
+<div class="card">
+    <div class="card-body p-0 table-responsive">
+        <table class="table table-hover mb-0 align-middle">
+            <thead>
+                <tr>
+                    <th style="width:60px;">#</th>
+                    <th>Date</th>
+                    <th>Product</th>
+                    <th>Category</th>
+                    <th>Type</th>
+                    <th class="text-end">In</th>
+                    <th class="text-end">Out</th>
+                    <th>Remarks</th>
+                    <th>User</th>
+                    <th>Ref</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.Rows.Any())
+                {
+                    <tr>
+                        <td colspan="10" class="text-center text-muted py-4">
+                            No records match your filters.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    foreach (var r in Model.Rows)
+                    {
+                        <tr>
+                            <td>@r.TransactionId</td>
+                            <td class="small">@r.TransactionDate.ToString("dd MMM yyyy HH:mm")</td>
+                            <td class="fw-semibold">@r.ProductName</td>
+                            <td class="small text-muted">@r.CategoryName</td>
+                            <td>
+                                <span class="type-badge type-@r.TransactionType">@r.TransactionType</span>
+                            </td>
+                            <td class="text-end">
+                                @if (r.QuantityIn > 0)
+                                {
+                                    <span class="text-success">+@r.QuantityIn.ToString("N3")</span>
+                                }
+                            </td>
+                            <td class="text-end">
+                                @if (r.QuantityOut > 0)
+                                {
+                                    <span class="text-danger">-@r.QuantityOut.ToString("N3")</span>
+                                }
+                            </td>
+                            <td class="small text-muted">@(r.Remarks ?? "—")</td>
+                            <td class="small">@r.UserName</td>
+                            <td class="small">
+                                @if (!string.IsNullOrEmpty(r.InvoiceNo))
+                                {
+                                    @r.InvoiceNo
+                                }
+                                else
+                                {
+                                    <span class="text-muted">—</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (Model.TotalPages > 1)
+    {
+        var current = f.Page;
+        <div class="card-footer d-flex justify-content-between">
+            @if (current > 1)
+            {
+                <a class="btn btn-sm btn-outline-secondary"
+                   asp-action="Index"
+                   asp-route-type="@f.Type"
+                   asp-route-from="@(f.FromDate?.ToString("yyyy-MM-dd"))"
+                   asp-route-to="@(f.ToDate?.ToString("yyyy-MM-dd"))"
+                   asp-route-productId="@f.ProductId"
+                   asp-route-page="@(current - 1)"
+                   asp-route-pageSize="@f.PageSize">← Previous</a>
+            }
+            else
+            {
+
+                <span></span>
+            }
+
+            <span class="small text-muted align-self-center">
+                Page @current of @Model.TotalPages
+            </span>
+
+            @if (current < Model.TotalPages)
+            {
+                <a class="btn btn-sm btn-outline-secondary"
+                   asp-action="Index"
+                   asp-route-type="@f.Type"
+                   asp-route-from="@(f.FromDate?.ToString("yyyy-MM-dd"))"
+                   asp-route-to="@(f.ToDate?.ToString("yyyy-MM-dd"))"
+                   asp-route-productId="@f.ProductId"
+                   asp-route-page="@(current + 1)"
+                   asp-route-pageSize="@f.PageSize">Next →</a>
+            }
+            else
+            {
+
+                <span></span>
+            }
+        </div>
+    }
+</div>

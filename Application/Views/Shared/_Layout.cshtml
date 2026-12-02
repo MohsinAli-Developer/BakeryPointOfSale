@@ -87,6 +87,10 @@
                     <a class="nav-link @(ViewData["Active"] as string == "Stock" ? "active" : "")"
                        asp-controller="Stock" asp-action="Index">📦 Stock</a>
                 </li>
+                <li class="nav-item">
+                    <a class="nav-link @(ViewData["Active"] as string == "Reports" ? "active" : "")"
+                       asp-controller="StockReport" asp-action="Index">📈 Stock Report</a>
+                </li>
 
                 @if (User.IsInRole("Admin"))
                 {
